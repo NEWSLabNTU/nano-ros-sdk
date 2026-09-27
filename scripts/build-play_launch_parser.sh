@@ -14,7 +14,9 @@
 # same convention as `[tool.cyclonedds]`'s fork-branch pin.
 #
 # NOT bundled (unlike qemu/openocd since issue 0928): the index already
-# declares `system = ["libexpat1", "libpython310", "libz1"]` for this tool, and
+# declares a `system = [...]` list for this tool (read it there, not here — it
+# gained `libpython3` for the SOURCE build's own requirement and a copy here
+# would be a second spelling of the same drift class), and
 # that stays the contract — `libpython3.10.so.1.0` in particular is a pyo3
 # `auto-initialize` link (issue 0368 F5, the same shape as nano-ros's own
 # `nros-launch-resolve`), and bundling an embedded-interpreter build would ship
@@ -37,12 +39,22 @@ host="${2:?usage: build-play_launch_parser.sh <version> <host-key> <upstream>}"
 # `check-play-launch-parser-ref`, not asserted here.
 #
 # Why they differ right now: nano-ros issue 0897 moved pyo3 out of the
-# `play_launch_parser` crate, so at the gitlink this CLI has no Python backend —
-# `.launch.py` hard-errors and `$(eval …)` exits 0 with the substitution
-# UNEXPANDED. `838ce948` is the newest commit whose `cargo install` yields a
-# Python-capable binary, so that is what this dist is cut from until the CLI
-# registers a `pyload` backend and ships `libplay_launch_parser_pyexec.so`
-# beside itself.
+# `play_launch_parser` crate in `f7f6d2cf`, so at the gitlink this CLI has no
+# Python backend at all — measured 2026-09-27 on a binary built from the
+# gitlink: no `libpython` in `DT_NEEDED`, `.launch.py` exits 1, a DIRECT
+# `$(eval …)` exits 1 with a named diagnostic, and a `$(eval …)` written into an
+# `<arg default=…>` still exits 0 with the substitution UNEXPANDED. That last
+# arm is the one that keeps this pinned behind the gitlink.
+#
+# `27b6749b` (= `f7f6d2cf^`) is the newest commit whose `cargo install` yields a
+# Python-capable binary, and it is what this dist is cut from as of
+# `0.1.0-nros2`. THIS COMMENT NAMED `838ce948` UNTIL 2026-09-27, which was the
+# FIRST DRAFT of nano-ros issue 1413 repeating its own defect one level down:
+# an unmeasured claim about which commit is newest, sitting beside the pin it
+# describes. The value the dist is actually cut from comes from `$3`, and
+# nano-ros's `check-play-launch-parser-ref` is what holds that to the index.
+# It stays behind the gitlink until the CLI registers a `pyload` backend and
+# ships `libplay_launch_parser_pyexec.so` beside itself.
 upstream="${3:?usage: build-play_launch_parser.sh <version> <host-key> <upstream>}"
 
 root="$(pwd)"
