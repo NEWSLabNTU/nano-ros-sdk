@@ -28,6 +28,10 @@ on:
         description: "build just this host key (linux-x86_64, linux-arm64, macos-arm64); empty = all. Completes a partial release without re-uploading the other hosts' assets."
         required: false
         default: ""
+      publish:
+        description: "publish to the Release; false builds every selected host as a dry run and uploads nothing"
+        type: boolean
+        default: true
 
 permissions:
   contents: write # publish Releases
@@ -98,7 +102,7 @@ jobs:
           cat "$f.sha256"
 
       - name: Publish to Release
-        if: ${{ env.SELECTED == 'true' }}
+        if: ${{ env.SELECTED == 'true' && inputs.publish }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tool }}-${{ inputs.version }}
