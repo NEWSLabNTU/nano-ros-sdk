@@ -72,10 +72,30 @@ jobs:
           "./scripts/build-${{ inputs.tool }}.sh" "${{ inputs.version }}" "${{ matrix.host.key }}" "${{ inputs.upstream }}"
           test -f "dist/${{ inputs.tool }}-${{ matrix.host.key }}.tar.zst"
 
-      - name: Every Mach-O runs on the macOS floor (14.0)
+      - name: Every Mach-O runs on the tool's macOS floor (from the index)
         if: ${{ env.SELECTED == 'true' && startsWith(matrix.host.key, 'macos') }}
         run: |
           set -euo pipefail
+          # The floor is the index's `[tool.<tool>].dist.<host>.floor.macos`
+          # on nano-ros main: one home for it, as for the configure flags.
+          # 14.0 (the deployment target) when the row states none.
+          index_url="https://raw.githubusercontent.com/NEWSLabNTU/nano-ros/main/nros-sdk-index.toml"
+          # A line scan, not tomllib: the runner's python3 may predate 3.11.
+          # The index writes each dist row as one `dist.<host> = { .. }` line.
+          floor="$(curl -fsSL "$index_url" | python3 -c '
+          import re, sys
+          tool, host, sect, floor = sys.argv[1], sys.argv[2], None, "14.0"
+          for line in sys.stdin:
+              m = re.match(r"\[([^\]]+)\]\s*$", line.strip())
+              if m:
+                  sect = m.group(1)
+              elif sect == "tool." + tool and line.startswith("dist." + host + " "):
+                  f = re.search(r"floor\s*=\s*\{[^}]*macos\s*=\s*\"([0-9.]+)\"", line)
+                  if f:
+                      floor = f.group(1)
+          print(floor)
+          ' "${{ inputs.tool }}" "${{ matrix.host.key }}")"
+          echo "macOS floor for ${{ inputs.tool }} ${{ matrix.host.key }}: $floor"
           t="$(mktemp -d)"
           tar --zstd -xf "dist/${{ inputs.tool }}-${{ matrix.host.key }}.tar.zst" -C "$t" 2>/dev/null \
             || zstd -dc "dist/${{ inputs.tool }}-${{ matrix.host.key }}.tar.zst" | tar -xf - -C "$t"
@@ -87,10 +107,10 @@ jobs:
             [ -n "$minos" ] || minos="$(otool -l "$f" | awk '/LC_VERSION_MIN_MACOSX/{b=1} b&&/version/{print $2; exit}')"
             echo "$minos  ${f#$t/}"
             # python3 rather than `sort -V`, which BSD sort does not promise.
-            python3 -c 'import sys; a=[int(x) for x in sys.argv[1].split(".")]; sys.exit(a > [14, 0])' "$minos" || bad=1
+            python3 -c 'import sys; v=lambda x: [int(p) for p in x.split(".")]; sys.exit(v(sys.argv[1]) > v(sys.argv[2]))' "$minos" "$floor" || bad=1
           done < <(find "$t" -type f)
           [ "$n" -gt 0 ] || { echo "::error::no Mach-O in the tarball"; exit 1; }
-          [ "$bad" = 0 ] || { echo "::error::a Mach-O needs a macOS newer than the 14.0 floor"; exit 1; }
+          [ "$bad" = 0 ] || { echo "::error::a Mach-O needs a macOS newer than the $floor floor"; exit 1; }
 
       - name: sha256
         if: ${{ env.SELECTED == 'true' }}
