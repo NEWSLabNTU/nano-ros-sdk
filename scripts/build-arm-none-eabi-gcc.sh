@@ -36,7 +36,10 @@ cd "$root/work"
 curl -fL --retry 3 -o tc.tar.xz "$url"
 tar -xf tc.tar.xz # ARM's top-dir name varies by release/arch — glob it, don't assume.
 
-topdir="$(find . -maxdepth 1 -type d -name 'arm-gnu-toolchain-*' | head -1)"
+# `|| true` because the `[ -z ]` below IS the handler for "no such dir", and
+# under `set -e` a bare assignment would abort here instead of reaching it
+# (issue 1249).
+topdir="$(find . -maxdepth 1 -type d -name 'arm-gnu-toolchain-*' | head -1 || true)"
 if [ -z "$topdir" ]; then
     echo "build-arm-none-eabi-gcc: no extracted toolchain dir; got:" >&2
     ls -la >&2
@@ -93,7 +96,10 @@ ship_gdb_python() {
     # and fail at run time. Unknown minor FAILS the build — loudly beats
     # shipping a mismatch.
     local minor patch
-    minor="$(strings -a "$gdb" | grep -oE 'python3\.[0-9]+' | head -1)"
+    # `|| true`: the `*)` arm below IS the handler for "no python minor found",
+    # and under `set -e` a bare assignment would abort before reaching it
+    # (issue 1249).
+    minor="$(strings -a "$gdb" | grep -oE 'python3\.[0-9]+' | head -1 || true)"
     case "$minor" in
         python3.8) patch="3.8.11" ;;   # matches the interpreter in 13.2.rel1
         *)

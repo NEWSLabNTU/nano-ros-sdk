@@ -51,6 +51,30 @@ echo "configure (from the index): $configure_cmd"
 eval "$configure_cmd"
 make -j"$(getconf _NPROCESSORS_ONLN)"
 make install
+
+# The user-mode emulator (`qemu-aarch64`, which runs the linux-aarch64-musl
+# board's images on an x86_64 host) is a SECOND build from the same tree, into
+# the same prefix: `[tool.qemu.source.extra]` in the same index, on the hosts
+# its `hosts` list names. It is static, so the bundler below never sees it.
+extra="$(curl -fsSL "$index_url" |
+    sed -n '/^\[tool\.qemu\.source\.extra\]/,/^\[/p')"
+extra_hosts="$(printf '%s\n' "$extra" | sed -n 's/^hosts *= *\[\(.*\)\]$/\1/p')"
+case "$extra_hosts" in
+    *"\"$host\""*)
+        extra_configure="$(printf '%s\n' "$extra" | sed -n 's/^configure *= *"\(.*\)"$/\1/p')"
+        extra_install="$(printf '%s\n' "$extra" | sed -n 's/^install *= *"\(.*\)"$/\1/p')"
+        [ -n "$extra_configure" ] && [ -n "$extra_install" ] || {
+            echo "error: [tool.qemu.source.extra] names $host but has no configure/install in $index_url" >&2
+            exit 1
+        }
+        echo "configure (user mode, from the index): ${extra_configure//\{prefix\}/$prefix}"
+        eval "${extra_configure//\{prefix\}/$prefix}"
+        cd "$root/qemu-src"
+        eval "$extra_install"
+        "$prefix/bin/qemu-aarch64" --version >/dev/null
+        ;;
+    *) echo "user mode: [tool.qemu.source.extra] does not name $host; system emulators only" ;;
+esac
 cd "$root"
 
 # --- issue 0928 — the bundler moved to scripts/lib/bundle.sh -------------------
