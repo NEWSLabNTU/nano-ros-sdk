@@ -121,6 +121,9 @@ bundle_linux_libs() {
                 *) echo "bundle: $b resolves $soname from the host ($real)" >&2; rc=1 ;;
             esac
         done < <(for b2 in "${bins[@]}"; do env -u LD_LIBRARY_PATH ldd "$b2"; done | awk '$2 == "=>" {print $1, $3}')
+        # A process substitution drops its producer's status (nano-ros issue
+        # 2424); `wait $!` returns it, so a failed ldd is not an empty list.
+        wait $! || { echo "bundle: ldd over ${bins[*]} failed" >&2; exit 1; }
     done
     [ "$rc" -eq 0 ] || exit 1
     echo "bundled $(ls "$prefix"/lib/*.so* | wc -l) libs into lib/ (rpath \$ORIGIN/../lib)"

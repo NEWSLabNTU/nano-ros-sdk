@@ -113,7 +113,11 @@ ship_gdb_python() {
     local home="$prefix/lib/nros-$minor"
     mkdir -p "$home/lib"
 
-    if ldd "$gdb" 2>/dev/null | grep -q "lib$minor\.so"; then
+    # Captured first and matched in bash: a `| grep -q` under pipefail can
+    # SIGPIPE ldd and report a match as a miss (nano-ros issue 1077).
+    local gdb_ldd
+    gdb_ldd="$(ldd "$gdb" 2>/dev/null || true)"
+    if [[ $gdb_ldd == *"lib$minor.so"* ]]; then
         # --- arm64: the interpreter is a SHARED LIBRARY (issue 0932) ---------
         # From Ubuntu's own ports archive, not a PPA and not a source build.
         # focal is where python3.8 lives; its .so needs at most GLIBC_2.29 and
@@ -190,6 +194,9 @@ ship_gdb_python() {
         while IFS= read -r _dep_so; do
             cp -L "$_dep_so" "$prefix/lib/$(patchelf --print-soname "$_dep_so")"
         done < <(find pydeb/dep -name '*.so.*' -type f)
+        # A process substitution drops its producer's status (nano-ros issue
+        # 2424); `wait $!` returns it.
+        wait $! || { echo "build-arm-none-eabi-gcc: find over pydeb/dep failed" >&2; exit 1; }
         rm -rf pydeb
 
         # UNIFORM over every extension module — no module is named here, so a
@@ -269,7 +276,9 @@ verify_gdb_runs() {
     # Extension modules load only where libpython is SHARED. Asserting this on
     # x86_64 would fail forever: ARM's static build exports no C-API symbols, so
     # no `.so` extension can ever load into it.
-    if ldd "$gdb.real" 2>/dev/null | grep -q 'libpython3\.[0-9]*\.so'; then
+    local real_ldd
+    real_ldd="$(ldd "$gdb.real" 2>/dev/null || true)"
+    if [[ $real_ldd =~ libpython3\.[0-9]*\.so ]]; then
         out="$(env -u PYTHONHOME -u PYTHONPATH "$gdb" --batch \
             -ex 'python import struct, math; print("EXTOK")' 2>&1)" || true
         case "$out" in

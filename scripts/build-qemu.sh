@@ -90,12 +90,14 @@ if [ "${host#linux-}" != "$host" ]; then
     # A dist that boots is the point; --version alone would pass on a build host
     # that has every lib anyway, which is exactly how -nros2 shipped broken.
     "$prefix/bin/qemu-system-arm" --version >/dev/null
-    "$prefix/bin/qemu-system-arm" -M none -netdev help | grep -qw user \
+    netdevs="$("$prefix/bin/qemu-system-arm" -M none -netdev help)"
+    [[ $netdevs =~ (^|[^[:alnum:]_])user([^[:alnum:]_]|$) ]] \
         || { echo "error: slirp (-netdev user) missing from the build"; exit 1; }
 else
     bundle_macos_libs "$prefix" "$prefix"/bin/qemu-system-*
     "$prefix/bin/qemu-system-arm" --version >/dev/null
-    "$prefix/bin/qemu-system-arm" -M none -netdev help | grep -qw user \
+    netdevs="$("$prefix/bin/qemu-system-arm" -M none -netdev help)"
+    [[ $netdevs =~ (^|[^[:alnum:]_])user([^[:alnum:]_]|$) ]] \
         || { echo "error: slirp (-netdev user) missing from the build"; exit 1; }
 fi
 
